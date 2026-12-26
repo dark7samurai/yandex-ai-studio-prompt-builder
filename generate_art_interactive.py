@@ -7,6 +7,8 @@ generate_art_interactive.py — интерактивная генерация Ya
 Потом: вводишь промпт → Enter → размер (Enter = 768x1280) → Enter.
 После генерации можно сразу ввести следующий промпт. Пустая строка или "q" — выход.
 
+Результат: results/art_YYYYMMDD_HHMMSS.jpg + копия промпта в art_YYYYMMDD_HHMMSS.txt
+
 Настройка:
     yandex_api_key.txt — API-ключ одной строкой (рядом со скриптом)
     folder_id.txt      — ID каталога одной строкой (рядом со скриптом)
@@ -94,8 +96,17 @@ def generate(prompt, size, folder_id, api_key):
     img_bytes = base64.b64decode(img_b64)
     ext = ".png" if img_bytes[:4] == b"\x89PNG" else ".jpg"
     OUT_DIR.mkdir(exist_ok=True)
-    fname = OUT_DIR / f"art_{time.strftime('%Y%m%d_%H%M%S')}{ext}"
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    fname = OUT_DIR / f"art_{stamp}{ext}"
     fname.write_bytes(img_bytes)
+    meta = OUT_DIR / f"art_{stamp}.txt"
+    meta.write_text(
+        f"промпт: {prompt}\n"
+        f"размер: {size}\n"
+        f"модель: {MODEL_SUFFIX}\n"
+        f"дата: {time.strftime('%Y-%m-%d %H:%M:%S')}\n",
+        encoding="utf-8",
+    )
     return fname, None
 
 
@@ -122,7 +133,7 @@ def main():
         if err:
             print(f"ОШИБКА: {err}")
         else:
-            print(f"ГОТОВО! {fname}")
+            print(f"ГОТОВО! {fname} — промпт: {fname.with_suffix('.txt')}")
 
 
 if __name__ == "__main__":

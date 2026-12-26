@@ -12,7 +12,7 @@ generate_art.py — генерация одной картинки через Ya
     yandex_api_key.txt — API-ключ одной строкой (рядом со скриптом)
     folder_id.txt      — ID каталога одной строкой (рядом со скриптом)
                          или переменная окружения YC_FOLDER_ID
-Результат: results/art_YYYYMMDD_HHMMSS.jpg
+Результат: results/art_YYYYMMDD_HHMMSS.jpg + копия промпта в art_YYYYMMDD_HHMMSS.txt
 
 Стоимость: 1 генерация по тарифу YandexART (см. цены Yandex Cloud).
 """
@@ -81,13 +81,23 @@ def get_prompt_and_size():
     sys.exit(1)
 
 
-def save_image(img_b64, out_dir):
+def save_image(img_b64, prompt, size, out_dir):
+    """Сохраняет картинку и копию промпта (art_...txt) рядом в out_dir."""
     img_bytes = base64.b64decode(img_b64)
     ext = ".png" if img_bytes[:4] == b"\x89PNG" else ".jpg"
     out_dir.mkdir(exist_ok=True)
-    fname = out_dir / f"art_{time.strftime('%Y%m%d_%H%M%S')}{ext}"
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    fname = out_dir / f"art_{stamp}{ext}"
     fname.write_bytes(img_bytes)
-    return fname, len(img_bytes)
+    meta = out_dir / f"art_{stamp}.txt"
+    meta.write_text(
+        f"промпт: {prompt}\n"
+        f"размер: {size}\n"
+        f"модель: {MODEL_SUFFIX}\n"
+        f"дата: {time.strftime('%Y-%m-%d %H:%M:%S')}\n",
+        encoding="utf-8",
+    )
+    return fname, meta, len(img_bytes)
 
 
 def main():
@@ -137,8 +147,9 @@ def main():
         print("API вернул 200, но картинки в ответе нет")
         sys.exit(1)
 
-    fname, nbytes = save_image(img_b64, OUT_DIR)
+    fname, meta, nbytes = save_image(img_b64, prompt, size, OUT_DIR)
     print(f"ГОТОВО! Картинка: {fname} ({nbytes} байт)")
+    print(f"Копия промпта: {meta}")
 
 
 if __name__ == "__main__":
