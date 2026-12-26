@@ -63,15 +63,20 @@
 <input type="text" id="folderPath" placeholder="C:\YandexAIStudio">
 
 <div class="cmd" id="cmd"></div>
-<button id="copyBtn">Скопировать команду</button>
+<div class="row">
+  <button id="copyBtn">Скопировать команду</button>
+  <button id="checkBtn">🔎 Проверить модели</button>
+</div>
 <div class="hint" id="hint">Пиши промпт — команда собирается сама. Вставь её в консоль (правая кнопка мыши) и жми Enter.</div>
+<div class="hint" id="hintCheck">«Проверить модели» копирует команду: скрипт бесплатно спросит у API список моделей твоего каталога (без генераций и трат). Проверка идёт в консоли — браузер к API Яндекса напрямую не пускают.</div>
 
 <div class="note">
   <b>Как пользоваться:</b><br>
   1. Укажи папку проекта (один раз, запомнится).<br>
   2. Впиши промпт, выбери разрешение и число прогонов.<br>
   3. «Скопировать команду» → вставить в консоль → Enter.<br>
-  4. Картинки появятся в папке <code>results</code> внутри твоей папки проекта — пара jpg+txt (промпт, размер, модель, дата) на каждый прогон. За каждый прогон идёт оплата.<br><br>
+  4. Картинки появятся в папке <code>results</code> внутри твоей папки проекта — пара jpg+txt (промпт, размер, модель, дата) на каждый прогон. За каждый прогон идёт оплата.<br>
+  5. «🔎 Проверить модели» — копирует команду проверки: бесплатно покажет список моделей каталога.<br><br>
   <b>Перед первым запуском</b> рядом со скриптом <code>generate_art.py</code> должны лежать:
   <code>yandex_api_key.txt</code> (ключ) и <code>folder_id.txt</code> (ID каталога, b1g...).
 </div>
@@ -84,6 +89,7 @@ const runsEl = document.getElementById('runs');
 const folderEl = document.getElementById('folderPath');
 const cmdEl = document.getElementById('cmd');
 const copyBtn = document.getElementById('copyBtn');
+const checkBtn = document.getElementById('checkBtn');
 
 const savedFolder = localStorage.getItem('artFolder') || 'C:\\YandexAIStudio';
 folderEl.value = savedFolder;
@@ -114,6 +120,24 @@ runsEl.addEventListener('change', buildCmd);
 promptEl.addEventListener('input', buildCmd);
 customEl.addEventListener('input', buildCmd);
 buildCmd();
+
+checkBtn.addEventListener('click', async () => {
+  const f = (folderEl.value || '').trim() || 'C:\\YandexAIStudio';
+  const text = `cd /d "${f}\\" && python check_art_models.py`;
+  try {
+    await navigator.clipboard.writeText(text);
+    checkBtn.textContent = 'Скопировано!';
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    checkBtn.textContent = 'Скопировано!';
+  }
+  setTimeout(() => checkBtn.textContent = '🔎 Проверить модели', 1500);
+});
 
 copyBtn.addEventListener('click', async () => {
   const text = cmdEl.textContent;

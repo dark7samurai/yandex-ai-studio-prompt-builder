@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-check_art_models.py — перебор имён моделей YandexART через API.
+check_art_models.py — проверка доступных моделей YandexART в вашем каталоге.
 
-Показывает, какие модели доступны вашему каталогу:
-  [OK]    — модель жива
-  [FAIL]  — нет доступа/не существует
-
-Запуск:
-    python check_art_models.py                # полный перебор с генерацией (платно!)
-    python check_art_models.py --skip-generate # перебор без сохранения картинок
+Режимы:
+    python check_art_models.py              # БЕСПЛАТНО: список моделей каталога через GET /v1/models
+    python check_art_models.py --probe      # перебор имён пробной генерацией (каждая живая модель ~2,23 ₽)
+    python check_art_models.py --probe --skip-generate   # перебор без сохранения картинок
 
 Настройка:
     yandex_api_key.txt — API-ключ одной строкой (рядом со скриптом)
@@ -34,6 +31,7 @@ except ImportError:
 KEY_FILE = Path(__file__).parent / "yandex_api_key.txt"
 FOLDER_FILE = Path(__file__).parent / "folder_id.txt"
 URL = "https://ai.api.cloud.yandex.net/v1/images/generations"
+MODELS_URL = "https://ai.api.cloud.yandex.net/v1/models"
 SAVE_DIR = Path(__file__).parent / "results"
 TIMEOUT = 120
 
@@ -142,9 +140,8 @@ def check_model(session, api_key, folder_id, suffix, save_dir=None):
         return "fail"
 
 
-def main():
+def probe_main(api_key):
     folder_id = load_folder_id()
-    api_key = load_api_key()
     skip_generate = "--skip-generate" in sys.argv
 
     print(f"Проверяем {len(MODEL_SUFFIXES)} моделей в каталоге {folder_id}")
@@ -174,6 +171,65 @@ def main():
         print("\nРежим --skip-generate: перебор бесплатный, картинки не сохранялись.")
     else:
         print("\nВнимание: каждая [OK] модель сгенерировала платный запрос.")
+
+
+def list_main(api_key):
+    headers = {"Authorization": f"Api-Key {api_key}"}
+    print(f"Запрашиваю список моделей каталога (бесплатно): {MODELS_URL}")
+    print("=" * 70)
+
+    session = requests.Session()
+    try:
+        r = session.get(MODELS_URL, headers=headers, timeout=60)
+    except requests.RequestException as e:
+        print(f"Сетевая ошибка: {e}")
+        sys.exit(1)
+
+    if r.status_code != 200:
+        print(f"HTTP {r.status_code}: {r.text[:300]}")
+        print("\nЕсли код 401 — проверь yandex_api_key.txt (ключ одной строкой).")
+        sys.exit(1)
+
+    try:
+        data = r.json()
+    except Exception:
+        print("Ответ не в JSON:", r.text[:500])
+        sys.exit(1)
+
+    items = data.get("data") if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        print("Неожиданный формат ответа:")
+        print(json.dumps(data, ensure_ascii=False)[:2000])
+        sys.exit(1)
+
+    ids = []
+    for it in items:
+        if isinstance(it, dict) and it.get("id"):
+            ids.append(str(it["id"]))
+        elif isinstance(it, str):
+            ids.append(it)
+
+    art = [i for i in ids if "art" in i]
+    other = [i for i in ids if i not in art]
+    print(f"Моделей в каталоге: {len(ids)}")
+    if art:
+        print("\nГенерация изображений (art://):")
+        for i in art:
+            print(f"  [OK] {i}")
+    if other:
+        print("\nПрочие модели (не изображения):")
+        for i in other:
+            print(f"  [-] {i}")
+    if not ids:
+        print("  (список пуст — проверь лимиты и роль ai.imageGeneration.user в консоли)")
+
+
+def main():
+    api_key = load_api_key()
+    if "--probe" in sys.argv or "--skip-generate" in sys.argv:
+        probe_main(api_key)
+    else:
+        list_main(api_key)
 
 
 if __name__ == "__main__":
