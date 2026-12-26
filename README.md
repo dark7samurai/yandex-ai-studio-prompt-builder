@@ -1,4 +1,4 @@
-# Yandex AI Studio — Script + WebUI
+# Yandex AI Studio — CLI-генерация YandexART
 
 Мини-набор для генерации изображений через **YandexART API** (модель `aliceai-image-art-3.0`):
 
