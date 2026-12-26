@@ -46,6 +46,14 @@
 </select>
 <input type="text" id="customSize" placeholder="свой размер, например 900x1600" style="display:none;margin-top:8px;">
 
+<label for="runs">Прогонов (картинок):</label>
+<select id="runs">
+  <option value="1" selected>1 прогон</option>
+  <option value="5">5 прогонов</option>
+  <option value="10">10 прогонов</option>
+  <option value="20">20 прогонов</option>
+</select>
+
 <label for="folderPath">Папка проекта (сохраняется в браузере):</label>
 <input type="text" id="folderPath" placeholder="C:\YandexAIStudio">
 
@@ -56,9 +64,9 @@
 <div class="note">
   <b>Как пользоваться:</b><br>
   1. Укажи папку проекта (один раз, запомнится).<br>
-  2. Впиши промпт, выбери разрешение.<br>
+  2. Впиши промпт, выбери разрешение и число прогонов.<br>
   3. «Скопировать команду» → вставить в консоль → Enter.<br>
-  4. Картинка появится в папке <code>results</code> внутри твоей папки проекта.<br><br>
+  4. Картинки появятся в папке <code>results</code> внутри твоей папки проекта — пара jpg+txt (промпт, размер, модель, дата) на каждый прогон. За каждый прогон идёт оплата.<br><br>
   <b>Перед первым запуском</b> рядом со скриптом <code>generate_art.py</code> должны лежать:
   <code>yandex_api_key.txt</code> (ключ) и <code>folder_id.txt</code> (ID каталога, b1g...).
 </div>
@@ -67,6 +75,7 @@
 const promptEl = document.getElementById('prompt');
 const sizeEl = document.getElementById('size');
 const customEl = document.getElementById('customSize');
+const runsEl = document.getElementById('runs');
 const folderEl = document.getElementById('folderPath');
 const cmdEl = document.getElementById('cmd');
 const copyBtn = document.getElementById('copyBtn');
@@ -81,10 +90,11 @@ function currentSize() {
 function buildCmd() {
   const p = (promptEl.value || '').trim().replace(/"/g, '\u201c');
   const s = currentSize();
+  const r = runsEl.value || '1';
   const f = (folderEl.value || '').trim() || 'C:\\YandexAIStudio';
   const base = `cd /d "${f}\\"`;
   if (!p) { cmdEl.textContent = base; return; }
-  cmdEl.textContent = `${base} && python generate_art.py "${p}" ${s}`;
+  cmdEl.textContent = `${base} && python generate_art.py "${p}" ${s} ${r}`;
 }
 
 folderEl.addEventListener('input', () => {
@@ -95,6 +105,7 @@ sizeEl.addEventListener('change', () => {
   customEl.style.display = sizeEl.value === 'custom' ? 'block' : 'none';
   buildCmd();
 });
+runsEl.addEventListener('change', buildCmd);
 promptEl.addEventListener('input', buildCmd);
 customEl.addEventListener('input', buildCmd);
 buildCmd();

@@ -4,10 +4,11 @@
 generate_art_interactive.py — интерактивная генерация YandexART без копирования команд.
 
 Запуск:  python generate_art_interactive.py
-Потом: вводишь промпт → Enter → размер (Enter = 768x1280) → Enter.
+Потом: вводишь промпт → Enter → размер (Enter = 768x1280) → Enter → прогонов (Enter = 1).
 После генерации можно сразу ввести следующий промпт. Пустая строка или "q" — выход.
 
 Результат: results/art_YYYYMMDD_HHMMSS.jpg + копия промпта в art_YYYYMMDD_HHMMSS.txt
+           (при нескольких прогонах — отдельная пара на каждый прогон)
 
 Настройка:
     yandex_api_key.txt — API-ключ одной строкой (рядом со скриптом)
@@ -34,6 +35,7 @@ FOLDER_FILE = Path(__file__).parent / "folder_id.txt"
 URL = "https://ai.api.cloud.yandex.net/v1/images/generations"
 MODEL_SUFFIX = "aliceai-image-art-3.0"
 DEFAULT_SIZE = "768x1280"
+MAX_RUNS = 50
 OUT_DIR = Path(__file__).parent / "results"
 TIMEOUT = 120
 
@@ -98,6 +100,9 @@ def generate(prompt, size, folder_id, api_key):
     OUT_DIR.mkdir(exist_ok=True)
     stamp = time.strftime("%Y%m%d_%H%M%S")
     fname = OUT_DIR / f"art_{stamp}{ext}"
+    while fname.exists():
+        stamp = f"{time.strftime('%Y%m%d_%H%M%S')}_{int(time.time() * 1000) % 10000}"
+        fname = OUT_DIR / f"art_{stamp}{ext}"
     fname.write_bytes(img_bytes)
     meta = OUT_DIR / f"art_{stamp}.txt"
     meta.write_text(
@@ -114,7 +119,7 @@ def main():
     folder_id = load_folder_id()
     api_key = load_api_key()
     print("=" * 60)
-    print(f" YandexART генератор ({MODEL_SUFFIX}, оплата за генерацию)")
+    print(f" YandexART генератор ({MODEL_SUFFIX}, оплата за прогон)")
     print(f" По умолчанию размер: {DEFAULT_SIZE}")
     print(" Пустая строка или q — выход")
     print("=" * 60)
@@ -128,12 +133,23 @@ def main():
             print("Выход.")
             break
         size = input(f"Размер (Enter = {DEFAULT_SIZE}): ").strip() or DEFAULT_SIZE
+        raw_count = input("Прогонов (Enter = 1): ").strip()
+        try:
+            count = int(raw_count) if raw_count else 1
+        except ValueError:
+            count = 1
+        count = max(1, min(count, MAX_RUNS))
         print("Генерация...")
-        fname, err = generate(prompt, size, folder_id, api_key)
-        if err:
-            print(f"ОШИБКА: {err}")
-        else:
+        for i in range(1, count + 1):
+            if count > 1:
+                print(f"— Прогон {i}/{count} —")
+            fname, err = generate(prompt, size, folder_id, api_key)
+            if err:
+                print(f"ОШИБКА: {err}")
+                break
             print(f"ГОТОВО! {fname} — промпт: {fname.with_suffix('.txt')}")
+        if count > 1:
+            print(f"Всё сложено в {OUT_DIR}")
 
 
 if __name__ == "__main__":

@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-generate_art.py — генерация одной картинки через YandexART API (aliceai-image-art-3.0).
+generate_art.py — генерация картинок через YandexART API (aliceai-image-art-3.0).
 
 Использование:
-    python generate_art.py "промпт" [размер]
-Пример:
+    python generate_art.py "промпт" [размер] [прогонов]
+Примеры:
     python generate_art.py "кот в космосе, неоновый свет" 1280x768
+    python generate_art.py "кот в космосе" 768x1280 20   # 20 прогонов одного промта
 
 Настройка:
     yandex_api_key.txt — API-ключ одной строкой (рядом со скриптом)
     folder_id.txt      — ID каталога одной строкой (рядом со скриптом)
                          или переменная окружения YC_FOLDER_ID
 Результат: results/art_YYYYMMDD_HHMMSS.jpg + копия промпта в art_YYYYMMDD_HHMMSS.txt
+           (при нескольких прогонах — отдельная пара на каждый прогон)
 
-Стоимость: 1 генерация по тарифу YandexART (см. цены Yandex Cloud).
+Стоимость: каждый прогон по тарифу YandexART (см. цены Yandex Cloud).
 """
 
 import base64
@@ -36,6 +38,7 @@ FOLDER_FILE = Path(__file__).parent / "folder_id.txt"
 URL = "https://ai.api.cloud.yandex.net/v1/images/generations"
 MODEL_SUFFIX = "aliceai-image-art-3.0"
 DEFAULT_SIZE = "1024x1024"
+MAX_RUNS = 50
 OUT_DIR = Path(__file__).parent / "results"
 TIMEOUT = 120
 
@@ -75,9 +78,15 @@ def get_prompt_and_size():
     if len(args) >= 1:
         prompt = args[0]
         size = args[1] if len(args) >= 2 else DEFAULT_SIZE
-        return prompt, size
+        try:
+            count = int(args[2]) if len(args) >= 3 else 1
+        except ValueError:
+            print("Количество прогонов должно быть числом, например: 20")
+            sys.exit(1)
+        count = max(1, min(count, MAX_RUNS))
+        return prompt, size, count
     print("Нет промпта!")
-    print('Использование: python generate_art.py "твой промпт" [размер]')
+    print('Использование: python generate_art.py "твой промпт" [размер] [прогонов]')
     sys.exit(1)
 
 
@@ -88,6 +97,9 @@ def save_image(img_b64, prompt, size, out_dir):
     out_dir.mkdir(exist_ok=True)
     stamp = time.strftime("%Y%m%d_%H%M%S")
     fname = out_dir / f"art_{stamp}{ext}"
+    while fname.exists():
+        stamp = f"{time.strftime('%Y%m%d_%H%M%S')}_{int(time.time() * 1000) % 10000}"
+        fname = out_dir / f"art_{stamp}{ext}"
     fname.write_bytes(img_bytes)
     meta = out_dir / f"art_{stamp}.txt"
     meta.write_text(
@@ -100,17 +112,8 @@ def save_image(img_b64, prompt, size, out_dir):
     return fname, meta, len(img_bytes)
 
 
-def main():
-    folder_id = load_folder_id()
-    api_key = load_api_key()
-    prompt, size = get_prompt_and_size()
-
-    print(f"Модель: {MODEL_SUFFIX}")
-    print(f"Размер: {size}")
-    short = prompt if len(prompt) <= 120 else prompt[:120] + "..."
-    print(f"Промпт: {short}")
-    print("Старт генерации...")
-
+def generate_once(prompt, size, folder_id, api_key):
+    """Один прогон: запрос к API, возвращает b64 картинки или кидает RuntimeError."""
     payload = {
         "model": f"art://{folder_id}/{MODEL_SUFFIX}",
         "prompt": prompt,
@@ -124,16 +127,14 @@ def main():
     try:
         r = requests.post(URL, json=payload, headers=headers, timeout=TIMEOUT)
     except requests.RequestException as e:
-        print(f"СЕТЕВАЯ ОШИБКА: {e}")
-        sys.exit(1)
+        raise RuntimeError(f"СЕТЕВАЯ ОШИБКА: {e}")
 
     if r.status_code != 200:
         try:
             msg = r.json().get("message") or r.text[:300]
         except Exception:
             msg = r.text[:300]
-        print(f"ОШИБКА API (HTTP {r.status_code}): {msg}")
-        sys.exit(1)
+        raise RuntimeError(f"ОШИБКА API (HTTP {r.status_code}): {msg}")
 
     data = r.json()
     img_b64 = None
@@ -142,14 +143,38 @@ def main():
         img_b64 = lst[0].get("b64_json") or lst[0].get("image")
     if not img_b64:
         img_b64 = data.get("b64_json") or data.get("image")
-
     if not img_b64:
-        print("API вернул 200, но картинки в ответе нет")
-        sys.exit(1)
+        raise RuntimeError("API вернул 200, но картинки в ответе нет")
+    return img_b64
 
-    fname, meta, nbytes = save_image(img_b64, prompt, size, OUT_DIR)
-    print(f"ГОТОВО! Картинка: {fname} ({nbytes} байт)")
-    print(f"Копия промпта: {meta}")
+
+def main():
+    folder_id = load_folder_id()
+    api_key = load_api_key()
+    prompt, size, count = get_prompt_and_size()
+
+    print(f"Модель: {MODEL_SUFFIX}")
+    print(f"Размер: {size} | Прогонов: {count}")
+    short = prompt if len(prompt) <= 120 else prompt[:120] + "..."
+    print(f"Промпт: {short}")
+    print("Старт генерации...")
+
+    ok = 0
+    for i in range(1, count + 1):
+        if count > 1:
+            print(f"— Прогон {i}/{count} —")
+        try:
+            img_b64 = generate_once(prompt, size, folder_id, api_key)
+        except RuntimeError as e:
+            print(f"Пропускаю: {e}")
+            continue
+        fname, meta, nbytes = save_image(img_b64, prompt, size, OUT_DIR)
+        print(f"ГОТОВО! Картинка: {fname} ({nbytes} байт)")
+        print(f"Копия промпта: {meta}")
+        ok += 1
+
+    if count > 1:
+        print(f"Итог: {ok} из {count} прогонов готово, всё в {OUT_DIR}")
 
 
 if __name__ == "__main__":
